@@ -5,6 +5,7 @@ import {ReloadOutlined, SearchOutlined, ThunderboltOutlined} from '@ant-design/i
 import type {ColumnsType} from 'antd/es/table'
 import client from '../api/client'
 import OverflowTags from './OverflowTags'
+import {localizeChoiceLabel} from '../utils/i18n'
 import {comfortableTagProps} from '../utils/tagStyles'
 import {severityTag} from '../utils/recordDisplay'
 
@@ -27,6 +28,8 @@ interface CasePlaybookActionProps {
 interface CasePlaybookRunModalProps {
   open: boolean
   caseId: string
+  initialPlaybookName?: string
+  initialUserInput?: string
   onClose: () => void
   onSubmitted?: () => void
 }
@@ -62,11 +65,18 @@ function PlaybookTags({ tags }: { tags: unknown }) {
   return <OverflowTags items={normalizeTags(tags)} getColor={(tag) => PLAYBOOK_TAG_COLORS[tag] || 'blue'} />
 }
 
-function CasePlaybookRunModal({ open, caseId, onClose, onSubmitted }: CasePlaybookRunModalProps) {
+export function CasePlaybookRunModal({
+  open,
+  caseId,
+  initialPlaybookName,
+  initialUserInput,
+  onClose,
+  onSubmitted,
+}: CasePlaybookRunModalProps) {
   const { token } = theme.useToken()
   const [definitions, setDefinitions] = useState<PlaybookDefinition[]>([])
-  const [selectedName, setSelectedName] = useState('')
-  const [userInput, setUserInput] = useState('')
+  const [selectedName, setSelectedName] = useState(initialPlaybookName || '')
+  const [userInput, setUserInput] = useState(initialUserInput || '')
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [loadError, setLoadError] = useState('')
@@ -107,7 +117,7 @@ function CasePlaybookRunModal({ open, caseId, onClose, onSubmitted }: CasePlaybo
         if (requestId !== requestIdRef.current) return
         setDefinitions([])
         setSelectedName('')
-        setLoadError(apiErrorMessage(error, 'Failed to load playbooks'))
+        setLoadError(apiErrorMessage(error, 'Không thể tải danh sách Playbook'))
       })
       .finally(() => {
         if (requestId === requestIdRef.current) setLoading(false)
@@ -134,7 +144,7 @@ function CasePlaybookRunModal({ open, caseId, onClose, onSubmitted }: CasePlaybo
           <Input.Search
             autoFocus
             allowClear
-            placeholder="Search playbooks"
+            placeholder="Tìm Playbook"
             value={String(selectedKeys[0] || '')}
             onChange={(event) => setSelectedKeys(event.target.value ? [event.target.value] : [])}
             onSearch={() => confirm({ closeDropdown: true })}
@@ -143,10 +153,10 @@ function CasePlaybookRunModal({ open, caseId, onClose, onSubmitted }: CasePlaybo
             <Button size="small" onClick={() => {
               clearFilters?.({ confirm: true, closeDropdown: true })
             }}>
-              Reset
+              Đặt lại
             </Button>
             <Button type="primary" size="small" icon={<SearchOutlined />} onClick={() => confirm({ closeDropdown: true })}>
-              Search
+              Tìm
             </Button>
           </Space>
         </div>
@@ -165,18 +175,18 @@ function CasePlaybookRunModal({ open, caseId, onClose, onSubmitted }: CasePlaybo
       render: (name: string) => <Typography.Text strong>{name}</Typography.Text>,
     },
     {
-      title: 'Risk',
+      title: 'Rủi ro',
       dataIndex: 'risk_level',
       width: 140,
       filters: ['Low', 'Medium', 'High', 'Critical'].map((riskLevel) => ({
-        text: riskLevel,
+        text: localizeChoiceLabel(riskLevel),
         value: riskLevel,
       })),
       onFilter: (filterValue, definition) => definition.risk_level === filterValue,
       render: (riskLevel: string) => severityTag(riskLevel),
     },
     {
-      title: 'Tags',
+      title: 'Thẻ (Tags)',
       dataIndex: 'tags',
       width: 300,
       filters: tagFilters,
@@ -190,16 +200,20 @@ function CasePlaybookRunModal({ open, caseId, onClose, onSubmitted }: CasePlaybo
     if (!selectedDefinition || !caseId) return
     setSubmitting(true)
     try {
-      await client.post('/playbooks/run/', {
+      const { data } = await client.post<{ job_status?: string }>('/playbooks/run/', {
         name: selectedDefinition.name,
         case: caseId,
         user_input: userInput,
       })
-      message.success('Playbook submitted')
+      if (data?.job_status === 'Awaiting Approval') {
+        message.warning('Playbook đã được gửi và đang chờ phê duyệt trước khi thực thi')
+      } else {
+        message.success('Đã gửi yêu cầu chạy Playbook')
+      }
       onClose()
       onSubmitted?.()
     } catch (error) {
-      message.error(apiErrorMessage(error, 'Failed to submit playbook'))
+      message.error(apiErrorMessage(error, 'Không thể gửi yêu cầu chạy Playbook'))
     } finally {
       setSubmitting(false)
     }
@@ -212,7 +226,7 @@ function CasePlaybookRunModal({ open, caseId, onClose, onSubmitted }: CasePlaybo
       title={(
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
           <ThunderboltOutlined style={{ color: token.colorPrimary }} />
-          <span>Run Playbook</span>
+          <span>Chạy Playbook</span>
         </span>
       )}
       open={open}
@@ -227,10 +241,10 @@ function CasePlaybookRunModal({ open, caseId, onClose, onSubmitted }: CasePlaybo
       }}
       footer={[
         <Button key="cancel" onClick={onClose} disabled={submitting}>
-          Cancel
+          Hủy
         </Button>,
         <Button key="run" type="primary" icon={<ThunderboltOutlined />} loading={submitting} disabled={runDisabled} onClick={submit}>
-          Run
+          Chạy
         </Button>,
       ]}
     >
@@ -242,7 +256,7 @@ function CasePlaybookRunModal({ open, caseId, onClose, onSubmitted }: CasePlaybo
               showIcon
               title={loadError}
               style={{ marginBottom: 12 }}
-              action={<Button size="small" icon={<ReloadOutlined />} onClick={loadDefinitions}>Retry</Button>}
+              action={<Button size="small" icon={<ReloadOutlined />} onClick={loadDefinitions}>Thử lại</Button>}
             />
           )}
           <Table<PlaybookDefinition>
@@ -261,7 +275,7 @@ function CasePlaybookRunModal({ open, caseId, onClose, onSubmitted }: CasePlaybo
               onClick: () => setSelectedName(definition.name),
               style: { cursor: 'pointer' },
             })}
-            locale={{ emptyText: loading ? <span /> : <Empty description="No playbooks found" /> }}
+            locale={{ emptyText: loading ? <span /> : <Empty description="Không tìm thấy Playbook nào" /> }}
             scroll={{ y: 528 }}
           />
         </div>
@@ -276,14 +290,22 @@ function CasePlaybookRunModal({ open, caseId, onClose, onSubmitted }: CasePlaybo
                 </Space>
               </div>
               <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', marginBottom: 0 }}>
-                {selectedDefinition.description || 'No description.'}
+                {selectedDefinition.description || 'Không có mô tả.'}
               </Typography.Paragraph>
+              {(selectedDefinition.risk_level === 'High' || selectedDefinition.risk_level === 'Critical') && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  title={`Playbook mức rủi ro ${localizeChoiceLabel(selectedDefinition.risk_level)}`}
+                  description="Khi gửi, tác vụ sẽ ở trạng thái Chờ phê duyệt cho tới khi được chuyên viên xét duyệt."
+                />
+              )}
               <div style={{ marginTop: 'auto' }}>
-                <Typography.Text strong>User input</Typography.Text>
+                <Typography.Text strong>Dữ liệu đầu vào (tùy chọn)</Typography.Text>
                 <Input.TextArea
                   value={userInput}
                   onChange={(event) => setUserInput(event.target.value)}
-                  placeholder="Optional input for this playbook"
+                  placeholder="Tham số đầu vào tùy chọn cho Playbook này"
                   autoSize={{ minRows: 6, maxRows: 10 }}
                   disabled={submitting}
                   style={{ marginTop: 8 }}
@@ -291,7 +313,7 @@ function CasePlaybookRunModal({ open, caseId, onClose, onSubmitted }: CasePlaybo
               </div>
             </>
           ) : (
-            <Empty description={loading ? 'Loading playbooks' : 'Select a playbook'} />
+            <Empty description={loading ? 'Đang tải danh sách Playbook' : 'Chọn một Playbook'} />
           )}
         </div>
       </div>
@@ -306,7 +328,7 @@ export default function CasePlaybookAction({ record, disabled, buttonStyle, refr
 
   return (
     <>
-      <Tooltip title="Run Playbook">
+      <Tooltip title="Chạy Playbook">
         <Button
           type="text"
           size="large"
